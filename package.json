@@ -1,0 +1,14 @@
+{
+  "name": "sortline-evidence",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": { "node": "22.23.4" },
+  "packageManager": "npm@10.9.9",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test tests/*.test.mjs",
+    "acceptance": "node scripts/acceptance.mjs",
+    "start": "node src/cli.mjs serve"
+  }
+}

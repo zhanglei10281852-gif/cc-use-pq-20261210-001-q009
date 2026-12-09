@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "intake-shift",
+  "cases": [
+    {
+      "id": "energized",
+      "reading": {
+        "grams": 1200,
+        "millivolts": 1500,
+        "reflectance": 510,
+        "readable": true
+      },
+      "expect": {
+        "route": "battery",
+        "phase": "valid"
+      }
+    },
+    {
+      "id": "reflective",
+      "reading": {
+        "grams": 913,
+        "millivolts": 0,
+        "reflectance": 700,
+        "readable": true
+      },
+      "expect": {
+        "route": "optical",
+        "phase": "valid"
+      }
+    },
+    {
+      "id": "mixed-stock",
+      "reading": {
+        "grams": 480,
+        "millivolts": 1499,
+        "reflectance": 649,
+        "readable": true
+      },
+      "expect": {
+        "route": "mixed",
+        "phase": "valid"
+      }
+    },
+    {
+      "id": "manual-review",
+      "reading": {
+        "grams": 199,
+        "millivolts": 900,
+        "reflectance": 560,
+        "readable": true
+      },
+      "expect": {
+        "route": "review",
+        "phase": "uncertain"
+      }
+    },
+    {
+      "id": "unreadable",
+      "reading": {
+        "grams": 4200,
+        "millivolts": 1800,
+        "reflectance": 700,
+        "readable": false
+      },
+      "expect": {
+        "route": "review",
+        "phase": "uncertain"
+      }
+    }
+  ]
+}
