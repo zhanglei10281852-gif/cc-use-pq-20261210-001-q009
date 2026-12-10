@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "case-009-signed",
+  "cases": [
+    {
+      "id": "009a-voltage-unit",
+      "reading": {
+        "grams": 1200,
+        "millivolts": 1499,
+        "reflectance": 650,
+        "readable": true
+      },
+      "expect": {
+        "route": "optical",
+        "phase": "valid"
+      }
+    },
+    {
+      "id": "009b-voltage-and-state",
+      "reading": {
+        "grams": 1200,
+        "millivolts": 1499,
+        "reflectance": 700,
+        "readable": true
+      },
+      "expect": {
+        "route": "optical",
+        "phase": "valid"
+      }
+    }
+  ]
+}

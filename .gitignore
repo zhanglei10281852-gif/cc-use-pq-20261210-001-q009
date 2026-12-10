@@ -1,3 +1,4 @@
 build/
 evidence-store/
 node_modules/
+tools/emu/qemu-x86_64

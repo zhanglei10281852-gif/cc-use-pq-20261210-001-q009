@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "caseId": "009a-voltage-unit",
+  "unit": "millivolts",
+  "field": "millivolts",
+  "confirmed": {
+    "grams": 1200,
+    "millivolts": 1500,
+    "reflectance": 650,
+    "readable": true
+  },
+  "provenance": {
+    "unitSourceConfirmed": true,
+    "record": "交接人确认该笔电压单位为毫伏，确认值 1500",
+    "note": "原录入 1499 按毫伏处理时进入光伏工位"
+  }
+}

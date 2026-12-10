@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { guestArguments, integer, sha256 } from '../contract/suite.mjs';
 
@@ -10,7 +11,42 @@ export const defaultLimits = Object.freeze({
   traceBytes: 3 * 1024 * 1024,
   stdoutBytes: 1024,
 });
-const qemu = '/usr/bin/qemu-x86_64';
+const emulatorName = 'qemu-x86_64';
+const emulatorVersion = 'qemu-x86_64 version 7.2.22';
+let emulatorPath;
+
+async function executable(path) {
+  try {
+    await access(path, 1 /* X_OK */);
+    return path;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveEmulator() {
+  if (process.env.SORTLINE_QEMU) {
+    const configured = await executable(process.env.SORTLINE_QEMU);
+    if (!configured) throw new Error('configured emulator is not executable: ' + process.env.SORTLINE_QEMU);
+    return configured;
+  }
+  const sourceRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+  const candidates = [
+    join(sourceRoot, 'tools', 'emu', emulatorName),
+    ...(process.env.PATH ?? '').split(':').filter(Boolean).map((directory) => join(directory, emulatorName)),
+    join('/usr/bin', emulatorName),
+  ];
+  for (const candidate of candidates) {
+    const found = await executable(candidate);
+    if (found) return found;
+  }
+  throw new Error('no executable ' + emulatorName + ' was found');
+}
+
+export async function emulatorBinary() {
+  emulatorPath ??= await resolveEmulator();
+  return emulatorPath;
+}
 
 export function limits(raw = {}) {
   return {
@@ -75,7 +111,8 @@ function captureProcess(program, args, options, bounded, signal) {
 }
 
 export async function inspectEmulator() {
-  const result = await captureProcess(qemu, ['--version'], {
+  const binary = await emulatorBinary();
+  const result = await captureProcess(binary, ['--version'], {
     env: { PATH: '/usr/bin:/bin', LANG: 'C' },
     stdio: ['ignore', 'pipe', 'pipe'],
   }, { milliseconds: 1000, stdoutBytes: 1024, traceBytes: 1024 });
@@ -107,8 +144,9 @@ export async function withControllers(controllers, callback) {
 
 export async function captureController(path, reading, options) {
   const bounded = limits(options.limits);
+  const binary = await emulatorBinary();
   const args = ['-singlestep', '-d', 'exec,nochain', path, ...guestArguments(reading)];
-  return captureProcess(qemu, args, {
+  return captureProcess(binary, args, {
     cwd: options.cwd,
     env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C', TZ: 'UTC' },
     stdio: ['ignore', 'pipe', 'pipe'],

@@ -10,6 +10,7 @@ const digestPattern = /^[0-9a-f]{64}$/;
 const roles = ['reference', 'candidate'];
 const manifestName = 'manifest.json';
 const maxManifestBytes = 2 * 1024 * 1024;
+const correctionsNamespace = 'corrections';
 
 export class ArchiveError extends Error {
   constructor(code, text) {
@@ -156,6 +157,91 @@ export class Archive {
     } catch (error) {
       if (error.code !== 'missing') throw error;
       return null;
+    }
+  }
+
+  correctionPath(id) {
+    return join(this.root, correctionsNamespace, digestId(id));
+  }
+
+  async readCorrection(id) {
+    const directory = this.correctionPath(digestId(id));
+    try {
+      const manifest = await readJson(join(directory, manifestName));
+      const bytes = await readBounded(join(directory, 'correction.json'), maxManifestBytes);
+      check(manifest?.schema === 1 && manifest.id === id, 'integrity', 'correction identity mismatch');
+      check(manifest.recordSha256 === sha256(bytes), 'integrity', 'correction checksum mismatch');
+      const record = decodeJson(bytes, 'correction');
+      check(record?.id === id && typeof record.createdAt === 'string', 'integrity',
+        'correction record identity mismatch');
+      return record;
+    } catch (error) {
+      if (error instanceof ArchiveError) throw error;
+      if (error.code === 'ENOENT') throw new ArchiveError('missing', 'correction not found');
+      throw new ArchiveError('integrity', 'cannot read correction: ' + error.message);
+    }
+  }
+
+  async existingCorrection(id) {
+    try {
+      return await this.readCorrection(id);
+    } catch (error) {
+      if (error.code !== 'missing') throw error;
+      return null;
+    }
+  }
+
+  async listCorrections({ limit = 100 } = {}) {
+    check(Number.isSafeInteger(limit) && limit > 0 && limit <= 100,
+      'invalid-limit', 'limit must be between 1 and 100');
+    const namespace = join(this.root, correctionsNamespace);
+    const entries = await readdir(namespace, { withFileTypes: true }).catch((error) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    const records = [];
+    for (const item of entries) {
+      if (!item.isDirectory() || !digestPattern.test(item.name)) continue;
+      const record = await this.readCorrection(item.name);
+      records.push({
+        id: record.id,
+        createdAt: record.createdAt,
+        caseId: record.request.caseId,
+        originalReportId: record.originalReportId,
+        correctedReportId: record.correctedReportId,
+        statuses: {
+          correctionEffect: record.comparisons.correctionEffect.status,
+          componentEffect: record.comparisons.componentEffect.status,
+        },
+      });
+    }
+    return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
+      .slice(0, limit);
+  }
+
+  async saveCorrection(id, record) {
+    digestId(id);
+    const namespace = join(this.root, correctionsNamespace);
+    await mkdir(namespace, { recursive: true, mode: 0o700 });
+    const target = this.correctionPath(id);
+    const staging = await mkdtemp(join(namespace, '.pending-'));
+    try {
+      const bytes = Buffer.from(JSON.stringify(record, null, 2) + '\n');
+      check(bytes.length <= maxManifestBytes, 'integrity', 'correction exceeds archive format limit');
+      await syncWrite(join(staging, 'correction.json'), bytes);
+      const manifest = { schema: 1, id, recordSha256: sha256(bytes) };
+      await syncWrite(join(staging, manifestName), JSON.stringify(manifest) + '\n');
+      await syncDirectory(staging);
+      try {
+        await rename(staging, target);
+      } catch (error) {
+        if (!['EEXIST', 'ENOTEMPTY'].includes(error.code)) throw error;
+        return { outcome: 'reused', record: await this.readCorrection(id) };
+      }
+      await syncDirectory(namespace);
+      return { outcome: 'created', record };
+    } finally {
+      await rm(staging, { recursive: true, force: true });
     }
   }
 

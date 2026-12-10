@@ -6,6 +6,8 @@
 
 Linux x86-64，Node.js 22.23.4，npm 10.9.9，QEMU user-mode 7.2.22。构建内置实验样本需要 GCC 与 GNU binutils。应用代码使用 Node.js 标准库。运行、测试和样本构建均可离线。使用自己编译且能安全执行的实验控制器。
 
+离线镜像若未安装 `qemu-x86_64`，`npm run build` 会在 `tools/emu/qemu-x86_64` 自建一个静态 ptrace 单步执行器：它按 `qemu-x86_64 -singlestep -d exec,nochain` 的契约逐指令输出 trace、报告相同的版本号，且只记录被检控制器自身可执行段内的指令。执行器路径依次按 `SORTLINE_QEMU`、仓库内 `tools/emu`、`PATH`、`/usr/bin` 解析，因此安装了真实 QEMU 时仍优先使用系统版本。
+
 ```sh
 npm run build
 npm test
@@ -26,6 +28,24 @@ npm start -- --store evidence-store --port 8080
 ```
 
 读服务绑定本地回环地址。`GET /reports` 返回最近的案卷，可用 `limit` 指定 1–100。`GET /reports/{id}` 返回放行状态及按工况拆分的证据摘要。`GET /reports/{id}/verify` 返回复核结果、构件身份与原始日志的校验信息。案卷不完整或损坏时返回 409。分析使用 CLI，读服务只查询已经保存的案卷。
+
+## 单笔读数单位更正
+
+交接人确认某笔来料的电压单位填错时，用 `correct` 按原案卷办理更正，而不是改动原签收记录。更正请求（契约见 `fixtures/case-009-correction.json`）只允许重述该笔已确认的毫伏读数；任何其他来料通道（克、千分反射率、条码可读状态）一旦变化都会在采集前被拒绝，参考构件与原案卷不一致时同样拒绝，防止借更正偷换构件或来料。
+
+```sh
+node src/cli.mjs correct --report <原案卷ID> --request fixtures/case-009-correction.json \
+  --reference build/reference.elf --candidate build/rollout.elf --store evidence-store
+node src/cli.mjs corrections --store evidence-store
+node src/cli.mjs correction --id <更正记录ID> --store evidence-store
+```
+
+更正记录同时回答两类差别，并各自给出 `established` 或 `pending`：
+
+- **更正影响（correctionEffect）**：同一构件在更正前后的真实执行差别（工位、扫描状态、路径、确认与结束）。单位来源无法证实时该对比保留为 `pending`（`unit-source-unconfirmed`），不把输入错误当作既成结论。
+- **构件影响（componentEffect）**：在同一份更正输入下参考与待验的差别。仅当两侧运行的是同一更正读数、同一执行器与采集限制且周期均可认定时才建立公平对照，否则保留 `pending`，避免把一次输入错误判成版本退化。
+
+更正会生成独立的新案卷（新证据 ID），原案卷的读数、结论与原始材料保持不变，仍可按原材料核对；更正记录保存原读数与更正读数、参考探针结果以及指向两份案卷的链接。相同请求重复受理时按确定性 ID 幂等复用。读服务另提供 `GET /corrections` 与 `GET /corrections/{id}`，只读且与 `/reports` 相互独立。
 
 ## 工况、构件和结论
 

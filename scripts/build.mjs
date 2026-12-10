@@ -28,6 +28,13 @@ for (const [variant, name] of artifacts.entries()) {
     'fixtures/controller.c', '-o', 'build/' + name + '.elf',
   ]);
 }
+await mkdir(join(root, 'tools', 'emu'), { recursive: true });
+/* The offline image has no qemu-user; build the self-contained ptrace shim
+   that implements the narrow qemu-x86_64 execution/trace contract. */
+execute('/usr/bin/gcc', [
+  '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2', '-static',
+  'tools/emu/qemu_shim.c', '-o', 'tools/emu/qemu-x86_64',
+]);
 await checkTree(join(root, 'src'));
 await checkTree(join(root, 'scripts'));
 console.log('Built and checked ' + artifacts.length + ' controller programs.');

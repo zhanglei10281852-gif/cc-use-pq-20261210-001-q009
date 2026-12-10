@@ -4,6 +4,7 @@ import { integer, InputError } from '../contract/suite.mjs';
 import { review } from '../evidence/review.mjs';
 
 const reportPath = /^\/reports\/([0-9a-f]{64})(?:\/(verify))?$/;
+const correctionItemPath = /^\/corrections\/([0-9a-f]{64})$/;
 
 function send(response, status, body, extraHeaders = {}) {
   const json = JSON.stringify(body) + '\n';
@@ -67,6 +68,22 @@ function statusFor(error) {
   return [500, 'query-failed'];
 }
 
+function correctionProjection(record) {
+  return {
+    id: record.id,
+    createdAt: record.createdAt,
+    kind: record.kind,
+    originalReportId: record.originalReportId,
+    correctedReportId: record.correctedReportId,
+    suite: record.suite,
+    caseId: record.request.caseId,
+    readings: record.readings,
+    provenance: record.request.provenance,
+    referenceProbe: record.referenceProbe,
+    comparisons: record.comparisons,
+  };
+}
+
 async function handle(archive, request, response, settings) {
   if (request.method !== 'GET') {
     send(response, 405, { error: 'method-not-allowed' }, { allow: 'GET' });
@@ -90,6 +107,18 @@ async function handle(archive, request, response, settings) {
   if (url.search) throw new InputError('query', 'unsupported query parameters');
   if (url.pathname === '/healthz') {
     send(response, 200, { status: 'ok' });
+    return;
+  }
+  if (url.pathname === '/corrections') {
+    const limit = parseLimit(url.searchParams);
+    const corrections = await archive.listCorrections({ limit });
+    send(response, 200, { corrections });
+    return;
+  }
+  const correctionMatch = correctionItemPath.exec(url.pathname);
+  if (correctionMatch) {
+    if (url.search) throw new InputError('query', 'unsupported query parameters');
+    send(response, 200, correctionProjection(await archive.readCorrection(correctionMatch[1])));
     return;
   }
   const match = reportPath.exec(url.pathname);

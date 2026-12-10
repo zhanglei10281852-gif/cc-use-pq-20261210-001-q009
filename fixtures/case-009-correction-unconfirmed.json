@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "caseId": "009a-voltage-unit",
+  "unit": "millivolts",
+  "field": "millivolts",
+  "confirmed": {
+    "grams": 1200,
+    "millivolts": 1500,
+    "reflectance": 650,
+    "readable": true
+  },
+  "provenance": {
+    "unitSourceConfirmed": false,
+    "note": "单位来源无法证实，对应对照保留待核查"
+  }
+}
